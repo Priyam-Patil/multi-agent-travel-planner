@@ -3,9 +3,9 @@ import json
 from datetime import date
 from typing import get_args
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.agents.workflow import (
     accommodation,
@@ -25,6 +25,7 @@ from app.providers import (
     geocode_city,
     research_destination,
 )
+from app.rate_limit import planner_limiter
 from app.schemas import (
     Activity,
     ReplanRequest,
@@ -44,6 +45,21 @@ app.add_middleware(
     allow_headers=["Content-Type"],
     allow_credentials=False,
 )
+
+
+@app.middleware("http")
+async def limit_generation(request: Request, call_next):
+    if (not settings.demo_mode and request.method == "POST"
+            and request.url.path in {"/api/trips/plan", "/api/trips/progress", "/api/trips/replan-day"}):
+        client = request.client.host if request.client else "unknown"
+        allowed, retry_after = planner_limiter.allow(client)
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Planning request limit reached. Please retry shortly."},
+                headers={"Retry-After": str(retry_after)},
+            )
+    return await call_next(request)
 
 
 @app.get("/api/health")

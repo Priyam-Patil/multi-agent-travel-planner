@@ -25,3 +25,7 @@ To enable Gemini locally, get a key from [Google AI Studio](https://aistudio.goo
 ## Verification
 
 Web checks are `npm run typecheck`, `npm run lint`, `npm test --workspace apps/web`, and `npm run build`. API checks are `python -m pytest` and `ruff check .` from `apps/api`. Gemini credentials are only required for live model calls.
+
+## Security and deployment status
+
+Trip generation, saved trips and personal dashboards are not authenticated yet. Do not deploy the current API as a public production service. Phase 4 must add Supabase authentication, authorization and Row Level Security before personal data is stored or private pages are exposed. Current API inputs use Pydantic validation, provider calls have bounded timeouts, and generation endpoints have a per-process limit of eight requests per IP per minute outside demo mode. A multi-instance deployment needs a shared rate-limit store and proxy-aware client identity. HTTPS, production CORS, database policies, exports and sharing still require implementation and verification.

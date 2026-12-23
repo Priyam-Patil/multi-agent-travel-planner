@@ -10,6 +10,8 @@ describe('TripMind planner', () => {
     expect(screen.getByRole('button', { name: /build my trip/i })).toBeTruthy();
     expect(screen.getByLabelText(/leaving from/i)).toBeTruthy();
     expect(screen.getByLabelText(/travel pace/i)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /tripmind ai/i }).getAttribute('href')).toBe('/');
+    expect(screen.getByText('TripMind AI | Developed by Priyam')).toBeTruthy();
   });
 
   it('shows a validation message for an incomplete trip', () => {
