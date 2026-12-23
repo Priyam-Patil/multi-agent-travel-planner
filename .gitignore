@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+dist/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+coverage/
+*.egg-info/
+*.tsbuildinfo
+*.py[cod]
+.DS_Store
