@@ -16,7 +16,10 @@ def link_attractions(days: list[DailyPlan], attractions: list[Attraction]) -> li
     for day in days:
         for activity in day.activities:
             if activity.attraction_id in by_id:
-                continue
+                place = by_id[activity.attraction_id]
+                name = normalized(place.name)
+                if name and name in normalized(activity.title):
+                    continue
             activity.attraction_id = None
             title = normalized(activity.title)
             matches = [place for place in attractions if normalized(place.name) == title]

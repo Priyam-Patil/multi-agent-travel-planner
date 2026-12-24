@@ -72,3 +72,19 @@ footer{margin-top:auto;display:flex;align-items:center;justify-content:center;te
 @media(max-width:1100px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.result-dashboard>.agent-list{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:760px){.hero{padding:57px 6% 61px}.hero h1{font-size:clamp(45px,8vw,62px)}.hero-text{font-size:16px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.cards article{min-height:190px}.trip-form{padding:20px}.result-dashboard{padding:20px}}
 @media(max-width:480px){.hero{padding:48px 6% 54px}.hero h1{font-size:43px}.hero-text{font-size:16px}.hero-actions{flex-direction:column;align-items:stretch}.hero-actions a{width:100%}.cards{grid-template-columns:1fr}.cards article{min-height:0}.trip-form{grid-template-columns:1fr;padding:17px}.result-dashboard>.agent-list{grid-template-columns:1fr}.budget-bars>div{grid-template-columns:84px 1fr auto;gap:7px;font-size:12px}.budget-bars b{font-size:12px}.day-list{padding-left:15px}.day-list article{padding:17px}.day-list article:before{left:-23px}footer{font-size:13px}}
+.hero{position:relative;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(280px,.92fr);align-items:center;gap:clamp(14px,3vw,42px);text-align:center;overflow:hidden}
+.hero-copy{width:100%;max-width:740px;min-width:0;z-index:1}
+.hero-route{display:block;width:100%;height:auto;max-width:590px;justify-self:end;overflow:visible;pointer-events:none;filter:drop-shadow(0 12px 15px #145c5620)}
+.route-glow{fill:none;stroke:#84c7ad;stroke-width:17;stroke-linecap:round;opacity:.24}
+.route-dots{fill:none;stroke:#087d80;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:1 12;opacity:.58}
+.route-markings{fill:none;stroke:#fffdf5;stroke-width:1.6;stroke-linecap:round;stroke-dasharray:3 31;opacity:.92}
+.route-endpoint{fill:#f8fbf4;stroke:#087d80;stroke-width:3}
+.route-endpoint-destination{fill:#fb9965;stroke:#fff8ee;stroke-width:3}
+.car-body{fill:#f08a55;stroke:#a95036;stroke-width:1.5}
+.car-window{fill:#164c56;stroke:#f8d6ad;stroke-width:1}
+.car-windshield{fill:#d9f0e8;stroke:#fff4df;stroke-width:1}
+.car-light{fill:#ffe8a1}
+.car-detail{fill:none;stroke:#ffd8aa;stroke-width:1;stroke-linecap:round;opacity:.8}
+@media(max-width:760px){.hero{display:block;text-align:center}.hero-copy{margin:auto}.hero-route{width:min(100%,430px);margin:16px auto -8px;justify-self:auto}}
+@media(max-width:480px){.hero-route{width:min(100%,350px);margin-top:12px}}
+@media(prefers-reduced-motion:reduce){.hero-route .hero-car{display:none}}

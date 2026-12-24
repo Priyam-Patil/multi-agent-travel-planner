@@ -5,13 +5,88 @@ import pytest
 
 from app import providers
 from app.providers import (
+    GeoLocation,
     RouteRequest,
     convert_currency,
+    discover_stays,
+    driving_distance_matrix,
     driving_route,
     forecast,
     geocode_city,
     research_destination,
 )
+from app.schemas import SourceReference
+
+
+@pytest.mark.asyncio
+async def test_stay_discovery_filters_unrelated_and_unnamed_entries(monkeypatch):
+    async def fake_get_json(url, params=None):
+        assert "overpass-api.de" in url
+        return {"elements": [
+            {"type": "node", "id": 1, "lat": 15.51, "lon": 73.84,
+             "tags": {"name": "Sourced Guest House", "tourism": "guest_house"}},
+            {"type": "node", "id": 2, "lat": 24.59, "lon": 72.71,
+             "tags": {"name": "Far Away Hotel", "tourism": "hotel"}},
+            {"type": "node", "id": 3, "lat": 15.52, "lon": 73.85,
+             "tags": {"tourism": "hotel"}},
+        ]}
+
+    monkeypatch.setattr(providers, "_get_json", fake_get_json)
+    place = GeoLocation(name="Goa", latitude=15.5, longitude=73.83,
+                        source=SourceReference(label="Test", provenance="verified_live"))
+    stays = await discover_stays(place)
+    assert len(stays) == 1
+    assert stays[0].name == "Sourced Guest House"
+    assert stays[0].source.provenance == "verified_live"
+
+
+@pytest.mark.asyncio
+async def test_stay_discovery_falls_back_to_secondary_overpass_mirror(monkeypatch):
+    from fastapi import HTTPException
+
+    called_urls = []
+
+    async def fake_get_json(url, params=None):
+        called_urls.append(url)
+        if "overpass-api.de" in url:
+            raise HTTPException(status_code=502, detail="Overpass busy")
+        return {"elements": [
+            {"type": "way", "id": 99, "center": {"lat": 15.51, "lon": 73.84},
+             "tags": {"name": "Mirror Hotel", "tourism": "hotel"}},
+        ]}
+
+    monkeypatch.setattr(providers, "_get_json", fake_get_json)
+    place = GeoLocation(name="Goa", latitude=15.5, longitude=73.83,
+                        source=SourceReference(label="Test", provenance="verified_live"))
+    stays = await discover_stays(place)
+    assert len(called_urls) == 2
+    assert len(stays) == 1
+    assert stays[0].name == "Mirror Hotel"
+
+
+@pytest.mark.asyncio
+async def test_location_suggestions_use_photon_and_keep_ambiguous_regional_results(monkeypatch):
+    async def fake_get_json(url, params=None):
+        assert url == "https://photon.komoot.io/api/"
+        assert params["q"] == "gOa"
+        return {"features": [
+            {"properties": {"name": "Goa", "state": "Goa", "country": "India",
+                            "countrycode": "IN", "osm_type": "R", "osm_id": 123},
+             "geometry": {"coordinates": [74.0, 15.4]}},
+            {"properties": {"name": "Goa", "state": "Bicol Region", "country": "Philippines",
+                            "countrycode": "PH", "osm_type": "N", "osm_id": 456},
+             "geometry": {"coordinates": [123.0, 13.0]}},
+            {"properties": {"name": "Goá", "state": "Galicia", "country": "Spain",
+                            "countrycode": "ES", "osm_type": "N", "osm_id": 789},
+             "geometry": {"coordinates": [-8.0, 42.0]}},
+        ]}
+
+    monkeypatch.setattr(providers, "_get_json", fake_get_json)
+    results = await providers.suggest_locations(" gOa ")
+    assert [(place.name, place.admin1, place.country) for place in results[:2]] == [
+        ("Goa", "Goa", "India"), ("Goa", "Bicol Region", "Philippines")]
+    assert results[2].name == "Goá"
+    assert all(place.source.label == "OpenStreetMap via Photon" for place in results)
 
 
 class FakeResponse:
@@ -134,3 +209,17 @@ async def test_currency_and_route_results_are_provider_attributed(monkeypatch):
     assert route.distance_km == 12.35
     assert route.duration_minutes == 30
     assert route.provenance == "verified_live"
+
+
+@pytest.mark.asyncio
+async def test_osrm_distance_matrix_converts_metres_and_seconds(monkeypatch):
+    async def fake_get_json(url, params=None):
+        assert "/table/v1/driving/" in url
+        assert params == {"annotations": "distance,duration"}
+        return {"code": "Ok", "distances": [[0, 12500], [12600, 0]],
+                "durations": [[0, 900], [960, 0]]}
+    monkeypatch.setattr(providers, "_get_json", fake_get_json)
+    matrix = await driving_distance_matrix(RouteRequest(coordinates=[(1, 2), (3, 4)]))
+    assert matrix.distances == [[0, 12.5], [12.6, 0]]
+    assert matrix.durations == [[0, 15], [16, 0]]
+    assert matrix.source.provenance == "verified_live"
