@@ -10,6 +10,8 @@ Provenance = Literal["verified_live", "estimated", "ai_generated", "unavailable"
 class TripRequest(BaseModel):
     origin: str = Field(min_length=2, max_length=100)
     destination: str = Field(min_length=2, max_length=100)
+    origin_location: "ResolvedLocation | None" = None
+    destination_location: "ResolvedLocation | None" = None
     start_date: date
     end_date: date
     travelers: int = Field(default=1, strict=True, ge=1, le=20)
@@ -72,6 +74,9 @@ class ResolvedLocation(BaseModel):
     timezone: str | None = None
     provenance: Provenance = "verified_live"
     source: SourceReference
+
+
+TripRequest.model_rebuild()
 
 
 class Attraction(BaseModel):

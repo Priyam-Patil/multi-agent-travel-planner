@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from app import gemini
 from app.agents.workflow import workflow
 from app.gemini import generate_itinerary as real_generate_itinerary
-from app.schemas import TripRequest
+from app.schemas import ResolvedLocation, SourceReference, TripRequest
 
 pytestmark = pytest.mark.usefixtures("isolated_planning_providers")
 
@@ -31,6 +31,55 @@ def test_api_request_defaults_to_inr_without_overriding_explicit_currency():
     values.pop("currency")
     assert TripRequest(**values).currency == "INR"
     assert TripRequest(**(values | {"currency": "EUR"})).currency == "EUR"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name,region,country,code,lat,lon", [
+    ("Pune", "Maharashtra", "India", "IN", 18.52, 73.86),
+    ("Goa", "Goa", "India", "IN", 15.30, 74.08),
+    ("London", "England", "United Kingdom", "GB", 51.51, -0.13),
+    ("Paris", "Île-de-France", "France", "FR", 48.86, 2.35),
+])
+async def test_selected_photon_location_reused_and_normalized(monkeypatch, name, region, country, code, lat, lon):
+    from app.agents import workflow as module
+    place = ResolvedLocation(id="osm:R:123", name=name, admin1=region, country=country,
+        country_code=code, latitude=lat, longitude=lon,
+        source=SourceReference(label="OpenStreetMap via Photon", provenance="verified_live"))
+    monkeypatch.setattr("app.providers.geocode_city", lambda _: pytest.fail("selected place was re-geocoded"))
+    selected = f"  {name.upper()} , {region} , {country.upper()}  "
+    destination = ResolvedLocation(id="osm:N:456", name="Other City", country="Other Country",
+        latitude=1, longitude=1, source=SourceReference(label="OpenStreetMap via Photon", provenance="verified_live"))
+    req = request(origin=selected, destination="Other City, Other Country", origin_location=place,
+                  destination_location=destination)
+    state = {"request": req, "agents": [], "sources": []}
+    result = await module.resolve_locations(state)
+    assert result["origin_location"].latitude == lat
+    assert result["origin_location"].longitude == lon
+
+
+@pytest.mark.asyncio
+async def test_selected_location_with_stale_text_is_rejected():
+    from fastapi import HTTPException
+
+    from app.agents.workflow import resolve_locations
+    place = ResolvedLocation(id="osm:R:123", name="Pune", admin1="Maharashtra", country="India",
+        country_code="IN", latitude=18.52, longitude=73.86,
+        source=SourceReference(label="OpenStreetMap via Photon", provenance="verified_live"))
+    req = request(origin="Mumbai, Maharashtra, India", origin_location=place)
+    with pytest.raises(HTTPException, match="Choose a location suggestion"):
+        await resolve_locations({"request": req, "agents": [], "sources": []})
+
+
+@pytest.mark.asyncio
+async def test_destination_selection_reuses_international_coordinates(monkeypatch):
+    from app.agents.workflow import resolve_locations
+    place = ResolvedLocation(id="osm:N:789", name="Paris", admin1="Île-de-France", country="France",
+        country_code="FR", latitude=48.86, longitude=2.35,
+        source=SourceReference(label="OpenStreetMap via Photon", provenance="verified_live"))
+    req = request(destination="PARIS, ÎLE-DE-FRANCE, FRANCE", destination_location=place)
+    result = await resolve_locations({"request": req, "agents": [], "sources": []})
+    assert result["destination_location"].id == place.id
+    assert (result["destination_location"].latitude, result["destination_location"].longitude) == (48.86, 2.35)
 
 
 @pytest.mark.asyncio

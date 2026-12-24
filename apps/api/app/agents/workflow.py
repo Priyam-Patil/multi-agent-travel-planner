@@ -1,6 +1,8 @@
 """Typed LangGraph planner with deterministic estimates and explicit provenance."""
 
 import asyncio
+import re
+import unicodedata
 from datetime import date, timedelta
 from typing import TypedDict
 
@@ -83,8 +85,26 @@ async def resolve_locations(state: TripState) -> TripState:
     from app.providers import geocode_city
 
     request = state["request"]
+    def normalized(value: str) -> str:
+        value = unicodedata.normalize("NFKD", value).casefold()
+        value = "".join(c for c in value if not unicodedata.combining(c))
+        return " ".join(re.findall(r"[^\W_]+", value, flags=re.UNICODE))
+
+    async def resolve(text, selected):
+        if selected is not None:
+            label = ", ".join(part for part in (selected.name, selected.admin1, selected.country) if part)
+            valid = (selected.id and selected.id.startswith("osm:")
+                     and selected.source.label == "OpenStreetMap via Photon"
+                     and selected.source.provenance == "verified_live")
+            if not valid or normalized(label) != normalized(text):
+                from fastapi import HTTPException
+                raise HTTPException(status_code=422, detail="Selected location is invalid or no longer matches the form. Choose a location suggestion again.")
+            return selected
+        return await geocode_city(text)
+
     origin, destination_location = await asyncio.gather(
-        geocode_city(request.origin), geocode_city(request.destination)
+        resolve(request.origin, request.origin_location),
+        resolve(request.destination, request.destination_location),
     )
     return {"origin_location": origin, "destination_location": destination_location,
             "sources": [origin.source, destination_location.source],
