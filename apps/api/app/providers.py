@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import re
 import unicodedata
@@ -27,6 +28,7 @@ from app.settings import settings
 _cache: dict[str, tuple[float, Any]] = {}
 _cache_lock = asyncio.Lock()
 _TTL = 600
+logger = logging.getLogger(__name__)
 
 
 async def _get_json(url: str, params: dict[str, Any] | None = None) -> Any:
@@ -131,8 +133,36 @@ async def suggest_locations(query: str) -> list[GeoLocation]:
         return []
     # Photon explicitly supports search-as-you-type and indexes city, state,
     # region and country features, including regions such as Goa, India.
-    data = await _get_json("https://photon.komoot.io/api/",
-                           {"q": value, "limit": 12, "lang": "en"})
+    try:
+        data = await _get_json("https://photon.komoot.io/api/",
+                               {"q": value, "limit": 12, "lang": "en"})
+    except HTTPException as photon_error:
+        # Open-Meteo's free Geocoding API supports name search (including partial
+        # city names). Keep diagnostics provider/status only; never log user input.
+        logger.warning("autocomplete provider failed: provider=photon status=%s", photon_error.status_code)
+        try:
+            fallback = await _get_json("https://geocoding-api.open-meteo.com/v1/search",
+                {"name": value, "count": 12, "language": "en", "format": "json"})
+        except HTTPException as fallback_error:
+            logger.warning("autocomplete provider failed: provider=open-meteo status=%s", fallback_error.status_code)
+            raise
+        places = []
+        seen_fallback = set()
+        for item in fallback.get("results") or []:
+            name, region, country = item.get("name"), item.get("admin1"), item.get("country")
+            if not name or _normal(value) not in _normal(" ".join(str(p or "") for p in (name, region, country))):
+                continue
+            key = (_normal(name), _normal(region or ""), _normal(country or ""))
+            if key in seen_fallback:
+                continue
+            seen_fallback.add(key)
+            places.append(GeoLocation(id=f"geonames:{item['id']}" if item.get("id") else None,
+                name=name, country=country, country_code=item.get("country_code"), admin1=region,
+                feature_code=item.get("feature_code"), latitude=item["latitude"], longitude=item["longitude"],
+                timezone=item.get("timezone"), source=SourceReference(label="Open-Meteo Geocoding API",
+                    url="https://open-meteo.com/en/docs/geocoding-api", provenance="verified_live")))
+        places.sort(key=lambda p: 0 if _normal(p.name) == _normal(value) else 1)
+        return places
     found: list[GeoLocation] = []
     seen: set[tuple[str, str, str]] = set()
     for feature in data.get("features") or []:

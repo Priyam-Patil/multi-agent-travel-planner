@@ -89,6 +89,27 @@ async def test_location_suggestions_use_photon_and_keep_ambiguous_regional_resul
     assert all(place.source.label == "OpenStreetMap via Photon" for place in results)
 
 
+@pytest.mark.asyncio
+async def test_location_suggestions_fall_back_to_open_meteo_without_fake_data(monkeypatch):
+    from fastapi import HTTPException
+    async def fake_get_json(url, params=None):
+        if "photon.komoot.io" in url:
+            raise HTTPException(status_code=502, detail="Unavailable")
+        assert "geocoding-api.open-meteo.com" in url
+        return {"results": [
+            {"id": 123, "name": "Pune", "admin1": "Maharashtra", "country": "India",
+             "country_code": "IN", "latitude": 18.52, "longitude": 73.86},
+            {"id": 456, "name": "London", "admin1": "England", "country": "United Kingdom",
+             "country_code": "GB", "latitude": 51.51, "longitude": -0.13},
+        ]}
+    monkeypatch.setattr(providers, "_get_json", fake_get_json)
+    places = await providers.suggest_locations("PUNE")
+    assert len(places) == 1
+    assert (places[0].id, places[0].name, places[0].admin1, places[0].country) == (
+        "geonames:123", "Pune", "Maharashtra", "India")
+    assert (places[0].latitude, places[0].longitude) == (18.52, 73.86)
+
+
 class FakeResponse:
     def __init__(self, payload):
         self.payload = payload

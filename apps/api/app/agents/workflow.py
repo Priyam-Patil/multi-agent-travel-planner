@@ -93,8 +93,11 @@ async def resolve_locations(state: TripState) -> TripState:
     async def resolve(text, selected):
         if selected is not None:
             label = ", ".join(part for part in (selected.name, selected.admin1, selected.country) if part)
-            valid = (selected.id and selected.id.startswith("osm:")
-                     and selected.source.label == "OpenStreetMap via Photon"
+            valid_photon = (selected.id and selected.id.startswith("osm:")
+                            and selected.source.label == "OpenStreetMap via Photon")
+            valid_open_meteo = (selected.id and selected.id.startswith("geonames:")
+                                and selected.source.label == "Open-Meteo Geocoding API")
+            valid = ((valid_photon or valid_open_meteo)
                      and selected.source.provenance == "verified_live")
             if not valid or normalized(label) != normalized(text):
                 from fastapi import HTTPException
